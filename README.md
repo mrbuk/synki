@@ -150,10 +150,11 @@ ignored. `NO_PROXY` is honored, so hosts listed there bypass the proxy.
 If nothing is listening on the local proxy address, synki prints a warning
 suggesting `synki proxy run`.
 
-To use your environment's own proxy settings instead, pass the global flag:
+To use your environment's own proxy settings instead, pass the
+`--use-env-proxy` flag (available on the `client` commands):
 
 ```sh
-synki --use-env-proxy client login
+synki client login --use-env-proxy
 ```
 
 ## Notes

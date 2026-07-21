@@ -245,9 +245,10 @@ local proxy <code>http://127.0.0.1:3128</code>; proxy servers already set in
 the environment are ignored. <code>NO_PROXY</code> is honored, so hosts
 listed there bypass the proxy. If nothing is listening on the local proxy
 address, synki prints a warning suggesting <code>synki proxy run</code>.</p>
-<p>To use your environment's own proxy settings instead, pass the global
-flag:</p>
-<pre><code>synki --use-env-proxy client login</code></pre>
+<p>To use your environment's own proxy settings instead, pass the
+<code>--use-env-proxy</code> flag (available on the <code>client</code>
+commands):</p>
+<pre><code>synki client login --use-env-proxy</code></pre>
 
 <h2 id="troubleshooting">7. Troubleshooting</h2>
 <ul>
