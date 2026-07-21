@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -47,11 +48,13 @@ Every command first ensures the gh CLI is available.`,
 		},
 	}
 
-	root.PersistentFlags().BoolVar(&useEnvProxy, "use-env-proxy", false,
-		"wrapped gh commands use the HTTPS_PROXY/HTTP_PROXY environment variables instead of the local proxy (127.0.0.1:3128)")
 	// Registering the flag ourselves gives cobra's version handling the -v
 	// shorthand.
 	root.Flags().BoolP("version", "v", false, "print the synki version")
+
+	root.CompletionOptions.DisableDefaultCmd = true
+	root.SetHelpCommand(&cobra.Command{Use: "no-help", Hidden: true})
+	root.SetUsageTemplate(usageTemplate)
 
 	root.AddCommand(newInstallCmd(), newHostCmd(), newClientCmd(), newProxyCmd())
 	return root
@@ -104,6 +107,8 @@ func newClientCmd() *cobra.Command {
 			return cmd.Help()
 		},
 	}
+	client.PersistentFlags().BoolVar(&useEnvProxy, "use-env-proxy", false,
+		"wrapped gh commands use the HTTPS_PROXY/HTTP_PROXY environment variables instead of the local proxy (127.0.0.1:3128)")
 	client.AddCommand(&cobra.Command{
 		Use:   "add-secret",
 		Short: "Decrypt the host's encrypted token block and store it in the macOS Keychain",
@@ -159,6 +164,63 @@ requires your macOS login password.`,
 	run.Flags().BoolVar(&verbose, "verbose", false, "enable verbose logging")
 	proxy.AddCommand(run)
 	return proxy
+}
+
+// usageTemplate differs from cobra's default in that "Available Commands"
+// lists the full nested command tree (e.g. "host create-secret") instead of
+// only the direct children.
+const usageTemplate = `Usage:{{if .Runnable}}
+  {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}
+  {{.CommandPath}} [command]
+
+Available Commands:{{range commandTree .}}
+  {{.}}{{end}}{{end}}{{if .HasAvailableLocalFlags}}
+
+Flags:
+{{.LocalFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}{{if .HasAvailableInheritedFlags}}
+
+Global Flags:
+{{.InheritedFlags.FlagUsages | trimTrailingWhitespaces}}{{end}}{{if .HasAvailableSubCommands}}
+
+Use "{{.CommandPath}} [command] --help" for more information about a command.{{end}}
+`
+
+// commandTree returns one formatted line per runnable descendant of cmd, with
+// the command path relative to cmd.
+func commandTree(cmd *cobra.Command) []string {
+	var leaves []*cobra.Command
+	var walk func(*cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			if !sub.IsAvailableCommand() {
+				continue
+			}
+			if sub.HasAvailableSubCommands() {
+				walk(sub)
+				continue
+			}
+			leaves = append(leaves, sub)
+		}
+	}
+	walk(cmd)
+
+	prefix := cmd.CommandPath() + " "
+	width := 0
+	paths := make([]string, len(leaves))
+	for i, leaf := range leaves {
+		paths[i] = strings.TrimPrefix(leaf.CommandPath(), prefix)
+		width = max(width, len(paths[i]))
+	}
+
+	lines := make([]string, len(leaves))
+	for i, leaf := range leaves {
+		lines[i] = fmt.Sprintf("%-*s %s", width, paths[i], leaf.Short)
+	}
+	return lines
+}
+
+func init() {
+	cobra.AddTemplateFunc("commandTree", commandTree)
 }
 
 func main() {

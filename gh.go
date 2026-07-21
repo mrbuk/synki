@@ -20,9 +20,9 @@ const ghReleasesLatest = "https://api.github.com/repos/cli/cli/releases/latest"
 
 var httpClient = &http.Client{Timeout: 5 * time.Minute}
 
-// useEnvProxy is set by the global --use-env-proxy flag: wrapped gh commands
-// then use the HTTPS_PROXY/HTTP_PROXY environment variables as-is instead of
-// the local synki proxy.
+// useEnvProxy is set by the client commands' --use-env-proxy flag: wrapped gh
+// commands then use the HTTPS_PROXY/HTTP_PROXY environment variables as-is
+// instead of the local synki proxy.
 var useEnvProxy bool
 
 var proxyWarnOnce sync.Once
