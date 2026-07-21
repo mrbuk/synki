@@ -21,6 +21,10 @@ const (
 	githubHost      = "github.com"
 )
 
+// version is the synki release version, overridable at build time via
+// -ldflags "-X main.version=...".
+var version = "0.1"
+
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:   "synki",
@@ -33,6 +37,7 @@ func newRootCmd() *cobra.Command {
     security command and uses it to log in to the gh CLI.
 
 Every command first ensures the gh CLI is available.`,
+		Version:      version,
 		SilenceUsage: true,
 		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 			if runtime.GOOS != "darwin" {
@@ -44,6 +49,9 @@ Every command first ensures the gh CLI is available.`,
 
 	root.PersistentFlags().BoolVar(&useEnvProxy, "use-env-proxy", false,
 		"wrapped gh commands use the HTTPS_PROXY/HTTP_PROXY environment variables instead of the local proxy (127.0.0.1:3128)")
+	// Registering the flag ourselves gives cobra's version handling the -v
+	// shorthand.
+	root.Flags().BoolP("version", "v", false, "print the synki version")
 
 	root.AddCommand(newInstallCmd(), newHostCmd(), newClientCmd(), newProxyCmd())
 	return root

@@ -161,3 +161,8 @@ synki --use-env-proxy client login
 - macOS only — the tool refuses to run on other platforms.
 - Tokens are never passed as command-line arguments and prompts disable
   terminal echo.
+- `synki -v` / `synki --version` prints the version.
+
+## License
+
+[Apache 2.0](LICENSE)
