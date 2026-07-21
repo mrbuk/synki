@@ -37,7 +37,7 @@ func TestGHEnvPassthrough(t *testing.T) {
 	env := ghEnv()
 
 	if !slices.Contains(env, "HTTPS_PROXY=http://corp-proxy:8080") {
-		t.Errorf("ghEnv() with -use-env-proxy did not keep HTTPS_PROXY: %v", proxyVars(env))
+		t.Errorf("ghEnv() with --use-env-proxy did not keep HTTPS_PROXY: %v", proxyVars(env))
 	}
 }
 

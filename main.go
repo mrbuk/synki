@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"os"
 	"runtime"
+
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -19,109 +21,140 @@ const (
 	githubHost      = "github.com"
 )
 
-func usage() {
-	fmt.Fprintf(os.Stderr, `synki - sync GitHub repo access between two macOS laptops
+func newRootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:   "synki",
+		Short: "Sync GitHub repo access between two macOS laptops",
+		Long: `synki synchronizes GitHub access between two macOS laptops:
 
-Usage:
-  synki install              Download and install the gh CLI to ~/bin
-  synki host create-secret   Browser login, then create a fine-grained token
-                             for the client laptop and display it encrypted
-                             with a passphrase (safe to share via any channel)
-  synki client add-secret    Decrypt the host's encrypted token block with the
-                             passphrase and store the token in the macOS
-                             Keychain (via the security command)
-  synki client login         Log in to gh with the token fetched from the
-                             Keychain (via the security command)
-  synki proxy configure      Ask for NTLM proxy credentials (username defaults
-                             to $USER) and store the password in the Keychain;
-                             reading it back requires your macOS login password
-  synki proxy run            Run a local NTLM proxy (gontlm-proxy) with the
-                             stored credentials; flags:
-                               --bind    listen address (default 127.0.0.1:3128)
-                               --proxy   upstream proxy URL (default: system
-                                         proxy settings)
-                               --verbose enable verbose logging
+  - Host (full network access): logs in to GitHub via the typical browser
+    login and creates a fine-grained token to hand over to the client.
+  - Client (restricted): stores that token in the macOS Keychain via the
+    security command and uses it to log in to the gh CLI.
 
-Global flags:
-  -use-env-proxy             gh commands wrapped by synki use the
-                             HTTPS_PROXY/HTTP_PROXY environment variables
-                             instead of the local proxy (127.0.0.1:3128)
-`)
+Every command first ensures the gh CLI is available.`,
+		SilenceUsage: true,
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			if runtime.GOOS != "darwin" {
+				return fmt.Errorf("this tool only supports macOS")
+			}
+			return nil
+		},
+	}
+
+	root.PersistentFlags().BoolVar(&useEnvProxy, "use-env-proxy", false,
+		"wrapped gh commands use the HTTPS_PROXY/HTTP_PROXY environment variables instead of the local proxy (127.0.0.1:3128)")
+
+	root.AddCommand(newInstallCmd(), newHostCmd(), newClientCmd(), newProxyCmd())
+	return root
+}
+
+func newInstallCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "install",
+		Short: "Download and install the gh CLI to ~/bin",
+		Long: `Installs gh only if it is not already present: an existing gh on $PATH or
+at ~/bin/gh is reused. Otherwise the latest gh CLI release is downloaded
+and the binary installed to ~/bin/gh.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			_, err := ensureGH()
+			return err
+		},
+	}
+}
+
+func newHostCmd() *cobra.Command {
+	host := &cobra.Command{
+		Use:   "host",
+		Short: "Commands for the host laptop (full network access)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return cmd.Help()
+		},
+	}
+	host.AddCommand(&cobra.Command{
+		Use:   "create-secret",
+		Short: "Create a fine-grained token and display it encrypted with a passphrase",
+		Long: `Logs in to GitHub via the typical browser login, walks through creating a
+fine-grained token, validates it, and displays it encrypted with a
+passphrase so it can be shared with the client laptop via any channel.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runHostCreateSecret()
+		},
+	})
+	return host
+}
+
+func newClientCmd() *cobra.Command {
+	client := &cobra.Command{
+		Use:   "client",
+		Short: "Commands for the client laptop (restricted)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return cmd.Help()
+		},
+	}
+	client.AddCommand(&cobra.Command{
+		Use:   "add-secret",
+		Short: "Decrypt the host's encrypted token block and store it in the macOS Keychain",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runClientAddSecret()
+		},
+	})
+	client.AddCommand(&cobra.Command{
+		Use:   "login",
+		Short: "Log in to gh with the token fetched from the Keychain",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runClientLogin()
+		},
+	})
+	return client
+}
+
+func newProxyCmd() *cobra.Command {
+	proxy := &cobra.Command{
+		Use:   "proxy",
+		Short: "Local NTLM proxy for the wrapped gh commands",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return cmd.Help()
+		},
+	}
+	proxy.AddCommand(&cobra.Command{
+		Use:   "configure",
+		Short: "Store NTLM proxy credentials in the macOS Keychain",
+		Long: `Asks for the proxy username (defaults to $USER) and password. The password
+is stored in the Keychain without trusted applications, so reading it back
+requires your macOS login password.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runProxyConfigure()
+		},
+	})
+
+	var bind, upstream string
+	var verbose bool
+	run := &cobra.Command{
+		Use:   "run",
+		Short: "Run the local NTLM proxy (gontlm-proxy) with the stored credentials",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runProxyRun(bind, upstream, verbose)
+		},
+	}
+	run.Flags().StringVar(&bind, "bind", defaultProxyBind, "address (host:port) the proxy listens on")
+	run.Flags().StringVar(&upstream, "proxy", "", "upstream NTLM proxy URL (default: macOS system proxy settings)")
+	run.Flags().BoolVar(&verbose, "verbose", false, "enable verbose logging")
+	proxy.AddCommand(run)
+	return proxy
 }
 
 func main() {
-	if runtime.GOOS != "darwin" {
-		fmt.Fprintln(os.Stderr, "synki: this tool only supports macOS")
-		os.Exit(1)
-	}
-	// The global -use-env-proxy flag may appear anywhere on the command line.
-	args := make([]string, 0, len(os.Args)-1)
-	for _, a := range os.Args[1:] {
-		if a == "-use-env-proxy" || a == "--use-env-proxy" {
-			useEnvProxy = true
-			continue
-		}
-		args = append(args, a)
-	}
-	if len(args) < 1 {
-		usage()
-		os.Exit(2)
-	}
-
-	var err error
-	switch args[0] {
-	case "install":
-		_, err = ensureGH()
-	case "host":
-		if len(args) < 2 {
-			usage()
-			os.Exit(2)
-		}
-		switch args[1] {
-		case "create-secret":
-			err = runHostCreateSecret()
-		default:
-			usage()
-			os.Exit(2)
-		}
-	case "client":
-		if len(args) < 2 {
-			usage()
-			os.Exit(2)
-		}
-		switch args[1] {
-		case "add-secret":
-			err = runClientAddSecret()
-		case "login":
-			err = runClientLogin()
-		default:
-			usage()
-			os.Exit(2)
-		}
-	case "proxy":
-		if len(args) < 2 {
-			usage()
-			os.Exit(2)
-		}
-		switch args[1] {
-		case "configure":
-			err = runProxyConfigure()
-		case "run":
-			err = runProxyRun(args[2:])
-		default:
-			usage()
-			os.Exit(2)
-		}
-	case "help", "-h", "--help":
-		usage()
-		return
-	default:
-		usage()
-		os.Exit(2)
-	}
-
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "synki: %v\n", err)
+	if err := newRootCmd().Execute(); err != nil {
 		os.Exit(1)
 	}
 }

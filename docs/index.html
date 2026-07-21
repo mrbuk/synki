@@ -247,7 +247,7 @@ listed there bypass the proxy. If nothing is listening on the local proxy
 address, synki prints a warning suggesting <code>synki proxy run</code>.</p>
 <p>To use your environment's own proxy settings instead, pass the global
 flag:</p>
-<pre><code>synki -use-env-proxy client login</code></pre>
+<pre><code>synki --use-env-proxy client login</code></pre>
 
 <h2 id="troubleshooting">7. Troubleshooting</h2>
 <ul>
@@ -259,7 +259,7 @@ flag:</p>
       (<a href="#install">see install</a>).</li>
   <li><strong>gh fails to connect</strong> — the local proxy is probably not
       running; start it with <code>synki proxy run</code>, or pass
-      <code>-use-env-proxy</code> to use your environment's
+      <code>--use-env-proxy</code> to use your environment's
       <code>HTTPS_PROXY</code> instead.</li>
   <li><strong>“decryption failed”</strong> on <code>client add-secret</code> —
       wrong passphrase or an incompletely copied block. Paste the whole block

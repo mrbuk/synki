@@ -153,7 +153,7 @@ suggesting `synki proxy run`.
 To use your environment's own proxy settings instead, pass the global flag:
 
 ```sh
-synki -use-env-proxy client login
+synki --use-env-proxy client login
 ```
 
 ## Notes

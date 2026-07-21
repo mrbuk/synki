@@ -1,7 +1,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os/user"
 	"strings"
@@ -51,18 +50,7 @@ func runProxyConfigure() error {
 
 // runProxyRun starts the local gontlm-proxy with the credentials stored by
 // `synki proxy configure`.
-func runProxyRun(args []string) error {
-	fs := flag.NewFlagSet("synki proxy run", flag.ContinueOnError)
-	bind := fs.String("bind", defaultProxyBind, "address (host:port) the proxy listens on")
-	upstream := fs.String("proxy", "", "upstream NTLM proxy URL (default: macOS system proxy settings)")
-	verbose := fs.Bool("verbose", false, "enable verbose logging")
-	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
-			return nil
-		}
-		return err
-	}
-
+func runProxyRun(bind, upstream string, verbose bool) error {
 	username, err := keychainFindAccount(proxyKeychainService)
 	if err != nil {
 		return fmt.Errorf("no proxy credentials found, run 'synki proxy configure' first: %w", err)
@@ -81,15 +69,15 @@ func runProxyRun(args []string) error {
 		ntlm.ProxyUser = user
 	}
 	ntlm.ProxyPass = password
-	ntlm.ProxyVerbose = *verbose
-	if *upstream != "" {
-		ntlm.ProxyServer = *upstream
+	ntlm.ProxyVerbose = verbose
+	if upstream != "" {
+		ntlm.ProxyServer = upstream
 	}
 	// gontlm-proxy expects the bind address as a URL.
-	if strings.Contains(*bind, "://") {
-		ntlm.ProxyBind = *bind
+	if strings.Contains(bind, "://") {
+		ntlm.ProxyBind = bind
 	} else {
-		ntlm.ProxyBind = "http://" + *bind
+		ntlm.ProxyBind = "http://" + bind
 	}
 
 	ntlm.Run() // blocks until interrupted

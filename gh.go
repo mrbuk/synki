@@ -20,7 +20,7 @@ const ghReleasesLatest = "https://api.github.com/repos/cli/cli/releases/latest"
 
 var httpClient = &http.Client{Timeout: 5 * time.Minute}
 
-// useEnvProxy is set by the global -use-env-proxy flag: wrapped gh commands
+// useEnvProxy is set by the global --use-env-proxy flag: wrapped gh commands
 // then use the HTTPS_PROXY/HTTP_PROXY environment variables as-is instead of
 // the local synki proxy.
 var useEnvProxy bool
@@ -29,7 +29,7 @@ var proxyWarnOnce sync.Once
 
 // ghEnv returns the environment for wrapped gh commands. By default gh is
 // pointed at the local synki proxy (http://127.0.0.1:3128); with
-// -use-env-proxy the environment is passed through unchanged.
+// --use-env-proxy the environment is passed through unchanged.
 func ghEnv() []string {
 	env := os.Environ()
 	if useEnvProxy {
@@ -52,7 +52,7 @@ func ghEnv() []string {
 		conn, err := net.DialTimeout("tcp", defaultProxyBind, time.Second)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "Warning: no proxy listening on %s; gh will likely fail.\n", defaultProxyBind)
-			fmt.Fprintln(os.Stderr, "Start it with 'synki proxy run', or pass -use-env-proxy to use HTTPS_PROXY instead.")
+			fmt.Fprintln(os.Stderr, "Start it with 'synki proxy run', or pass --use-env-proxy to use HTTPS_PROXY instead.")
 			return
 		}
 		conn.Close()
