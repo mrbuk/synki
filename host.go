@@ -13,17 +13,19 @@ import (
 // opens the creation page in the browser.
 const newFineGrainedTokenURL = "https://github.com/settings/personal-access-tokens/new?name=synki-client"
 
-// runHost logs the host laptop in via the browser flow (which handles Entra ID
-// SSO), then walks the user through creating a fine-grained token and displays
-// it after validating it against the GitHub API.
-func runHost() error {
+// runHostCreateSecret logs the host laptop in via the typical browser login,
+// walks the user through creating a fine-grained token, validates it against
+// the GitHub API, and displays it encrypted with a passphrase so it can be
+// shared with the client via a public channel.
+func runHostCreateSecret() error {
 	gh, err := ensureGH()
 	if err != nil {
 		return err
 	}
 
-	fmt.Println("\n== Step 1: GitHub login (browser flow, supports Entra ID SSO) ==")
+	fmt.Println("\n== Step 1: GitHub login (browser) ==")
 	login := exec.Command(gh, "auth", "login", "--hostname", githubHost, "--git-protocol", "https", "--web")
+	login.Env = ghEnv()
 	login.Stdin = os.Stdin
 	login.Stdout = os.Stdout
 	login.Stderr = os.Stderr
@@ -57,14 +59,41 @@ func runHost() error {
 	if err != nil {
 		return fmt.Errorf("token validation failed: %w", err)
 	}
+	fmt.Printf("Token is valid (GitHub user: %s)\n", login2)
+
+	fmt.Println("\n== Step 3: Encrypt the token with a passphrase ==")
+	fmt.Println("The encrypted block can be shared via any channel; only the")
+	fmt.Println("passphrase unlocks it. Remember it - it is not stored anywhere")
+	fmt.Println("and you will need it on the client laptop.")
+	passphrase, err := readSecret("\nChoose a passphrase: ")
+	if err != nil {
+		return err
+	}
+	if passphrase == "" {
+		return fmt.Errorf("no passphrase entered")
+	}
+	confirm, err := readSecret("Repeat the passphrase: ")
+	if err != nil {
+		return err
+	}
+	if passphrase != confirm {
+		return fmt.Errorf("passphrases do not match")
+	}
+
+	encrypted, err := encryptWithPassphrase(token, passphrase)
+	if err != nil {
+		return err
+	}
 
 	fmt.Println("\n=====================================================")
-	fmt.Printf("Token is valid (GitHub user: %s)\n\n", login2)
-	fmt.Printf("  %s\n\n", token)
-	fmt.Println("Transfer it to the client laptop and run there:")
+	fmt.Println("Copy the whole block below to the client laptop (any")
+	fmt.Println("channel works - it is encrypted), then run there:")
 	fmt.Println("  synki client add-secret")
 	fmt.Println("  synki client login")
+	fmt.Println("You will be asked for the passphrase to decrypt it.")
 	fmt.Println("=====================================================")
+	fmt.Println()
+	fmt.Print(encrypted)
 	return nil
 }
 

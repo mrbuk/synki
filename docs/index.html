@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="synki — sync GitHub access between two macOS laptops">
+<title>synki — User Documentation</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --fg: #1f2328;
+    --muted: #59636e;
+    --accent: #0969da;
+    --border: #d1d9e0;
+    --code-bg: #f6f8fa;
+    --callout-warn-bg: #fff8e5;
+    --callout-warn-border: #d4a72c;
+    --callout-info-bg: #ddf4ff;
+    --callout-info-border: #54aeff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117;
+      --fg: #e6edf3;
+      --muted: #9198a1;
+      --accent: #4493f8;
+      --border: #3d444d;
+      --code-bg: #161b22;
+      --callout-warn-bg: #2a2111;
+      --callout-warn-border: #9e6a03;
+      --callout-info-bg: #0c2d4d;
+      --callout-info-border: #1f6feb;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  header.hero {
+    border-bottom: 1px solid var(--border);
+    padding: 3rem 1.5rem 2rem;
+    text-align: center;
+  }
+  header.hero h1 { margin: 0 0 .4rem; font-size: 2.4rem; }
+  header.hero p { margin: 0 auto; max-width: 42rem; color: var(--muted); }
+  main { max-width: 46rem; margin: 0 auto; padding: 1.5rem; }
+  nav.toc {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.5rem;
+    margin: 1.5rem 0 2.5rem;
+  }
+  nav.toc strong { display: block; margin-bottom: .4rem; }
+  nav.toc ol { margin: 0; padding-left: 1.2rem; }
+  h2 {
+    margin-top: 2.8rem;
+    padding-bottom: .3rem;
+    border-bottom: 1px solid var(--border);
+    font-size: 1.5rem;
+  }
+  h3 { margin-top: 1.8rem; font-size: 1.15rem; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: .1em .35em;
+    font: .875em ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: .9rem 1.1rem;
+    overflow-x: auto;
+  }
+  pre code { background: none; border: none; padding: 0; font-size: .875rem; }
+  .callout {
+    border-left: 4px solid;
+    border-radius: 6px;
+    padding: .7rem 1rem;
+    margin: 1.2rem 0;
+  }
+  .callout.warn { background: var(--callout-warn-bg); border-color: var(--callout-warn-border); }
+  .callout.info { background: var(--callout-info-bg); border-color: var(--callout-info-border); }
+  .callout p { margin: .3rem 0; }
+  table { border-collapse: collapse; width: 100%; display: block; overflow-x: auto; }
+  th, td { border: 1px solid var(--border); padding: .45rem .7rem; text-align: left; }
+  th { background: var(--code-bg); }
+  ol li, ul li { margin: .3rem 0; }
+  footer {
+    margin-top: 3.5rem;
+    padding: 1.5rem;
+    border-top: 1px solid var(--border);
+    text-align: center;
+    color: var(--muted);
+    font-size: .875rem;
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <h1>synki</h1>
+  <p>Sync GitHub access between two macOS laptops — the typical browser login
+     on the host, token-based access with a fine-grained token stored in the
+     Keychain on the client, and a local NTLM proxy in between.</p>
+</header>
+
+<main>
+
+<nav class="toc">
+  <strong>Contents</strong>
+  <ol>
+    <li><a href="#install">Install synki</a></li>
+    <li><a href="#gh">Install the gh CLI</a></li>
+    <li><a href="#host">Host laptop: log in &amp; create the token</a></li>
+    <li><a href="#client">Client laptop: store the token &amp; log in</a></li>
+    <li><a href="#proxy">NTLM proxy</a></li>
+    <li><a href="#gh-proxy">How wrapped gh uses the proxy</a></li>
+    <li><a href="#troubleshooting">Troubleshooting</a></li>
+  </ol>
+</nav>
+
+<img src="flow.svg" alt="synki flow: the host creates and encrypts the token, the encrypted block travels over any channel while the passphrase stays with you, the client decrypts it into the Keychain and logs gh in" style="width:100%;height:auto;margin:1rem 0 0;">
+
+<h2 id="install">1. Install synki</h2>
+
+<h3>Download the latest version</h3>
+<p>Download the latest release binary and install it to <code>~/bin</code>:</p>
+<pre><code>mkdir -p ~/bin
+curl -fsSL -o ~/bin/synki https://github.com/mrbuk/synki/releases/latest/download/synki
+chmod +x ~/bin/synki</code></pre>
+
+<h3>If macOS blocks execution</h3>
+<div class="callout warn">
+  <p><strong>“synki cannot be opened because it is from an unidentified
+  developer”</strong> — macOS Gatekeeper quarantines binaries downloaded with a
+  browser. Remove the quarantine attribute and run it again:</p>
+</div>
+<pre><code>xattr -dr com.apple.quarantine ~/bin/synki</code></pre>
+
+<h3>Add ~/bin to your PATH</h3>
+<p>For the current shell:</p>
+<pre><code>export PATH="$HOME/bin:$PATH"</code></pre>
+<p>To make it permanent, add that line to your shell profile, e.g. for zsh:</p>
+<pre><code>echo 'export PATH="$HOME/bin:$PATH"' &gt;&gt; ~/.zshrc
+source ~/.zshrc</code></pre>
+<p><code>synki install</code> prints these instructions too whenever
+<code>~/bin</code> is missing from your <code>$PATH</code>.</p>
+
+<h2 id="gh">2. Install the gh CLI</h2>
+<pre><code>synki install</code></pre>
+<p>Installs gh only if it is not already present: an existing gh on
+<code>$PATH</code> or at <code>~/bin/gh</code> is reused. Otherwise the latest
+<a href="https://cli.github.com/">gh CLI</a> release is downloaded and the
+binary installed to <code>~/bin/gh</code>. Every other synki command runs this
+step automatically first.</p>
+
+<h2 id="host">3. Host laptop: log in &amp; create the token</h2>
+<p>The host laptop has full network access and signs in to GitHub with the
+typical browser login. The client laptop never logs in interactively — it
+uses token-based access instead (<a href="#client">next section</a>).</p>
+<pre><code>synki host create-secret</code></pre>
+<ol>
+  <li>Runs <code>gh auth login --web</code> — the typical browser login.</li>
+  <li>Opens the fine-grained token creation page
+      (<code>github.com/settings/personal-access-tokens/new</code>) in the
+      browser. There:
+      <ul>
+        <li>pick the <strong>resource owner</strong> (your org for org repos),</li>
+        <li>select the <strong>repositories</strong> the client needs,</li>
+        <li>grant at least <strong>Contents: Read and write</strong>.</li>
+      </ul>
+  </li>
+  <li>Paste the generated token back into synki; it is validated against the
+      GitHub API.</li>
+  <li>Choose a passphrase; synki displays the token as a
+      passphrase-encrypted block
+      (<a href="https://age-encryption.org">age</a> ASCII armor). Copy the
+      whole block to the client laptop — because it is encrypted, any channel
+      is fine, including chat or email.</li>
+</ol>
+<div class="callout info">
+  <p>Org-owned fine-grained tokens may need approval by an org admin before
+  they work. GitHub offers no API to create personal access tokens, which is
+  why the generate click stays in the browser.</p>
+</div>
+<div class="callout warn">
+  <p><strong>Remember the passphrase.</strong> It is not stored anywhere and
+  is required on the client laptop to decrypt the token — without it the
+  encrypted block is useless. Transferring the block is up to you (any
+  channel works since it is encrypted), but never send the passphrase along
+  the same channel.</p>
+</div>
+
+<h2 id="client">4. Client laptop: store the token &amp; log in</h2>
+<pre><code>synki client add-secret   # paste the encrypted block + passphrase
+synki client login        # fetches the token from the Keychain and logs gh in</code></pre>
+<ul>
+  <li><code>add-secret</code> asks for the encrypted block from the host and
+      the passphrase, decrypts the token, and stores it in the login Keychain
+      using the <code>security</code> command (service
+      <code>synki-github-token</code>, account = your macOS user). The command
+      is piped through <code>security -i</code> so the token never appears in
+      the process list.</li>
+  <li><code>login</code> reads the token back with
+      <code>security find-generic-password&nbsp;… -w</code>, pipes it into
+      <code>gh auth login --with-token</code>, runs
+      <code>gh auth setup-git</code> so plain <code>git</code> uses gh as
+      credential helper, and prints <code>gh auth status</code>.</li>
+</ul>
+
+<h2 id="proxy">5. NTLM proxy</h2>
+<pre><code>synki proxy configure     # store proxy credentials in the Keychain
+synki proxy run           # run the local NTLM proxy on 127.0.0.1:3128</code></pre>
+<p><code>configure</code> asks for the proxy username (defaults to
+<code>$USER</code>; use <code>DOMAIN\user</code> for domain accounts) and
+password. The password is stored in the login Keychain (service
+<code>synki-proxy</code>) with an <strong>empty trusted-application
+list</strong>, so reading it back always requires your macOS login
+password.</p>
+<p><code>run</code> fetches the credentials from the Keychain (macOS prompts
+for your login password) and starts a
+<a href="https://github.com/bdwyertech/gontlm-proxy">gontlm-proxy</a> NTLM
+forward proxy.</p>
+<table>
+  <tr><th>Flag</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td><code>--bind</code></td><td><code>127.0.0.1:3128</code></td>
+      <td>Listen address (<code>host:port</code>)</td></tr>
+  <tr><td><code>--proxy</code></td><td>system settings</td>
+      <td>Upstream NTLM proxy URL</td></tr>
+  <tr><td><code>--verbose</code></td><td>off</td>
+      <td>Verbose logging</td></tr>
+</table>
+
+<h2 id="gh-proxy">6. How wrapped gh uses the proxy</h2>
+<p>Every gh command that synki wraps (host login, client login/setup/status)
+is run with <code>HTTPS_PROXY</code>/<code>HTTP_PROXY</code> pointed at the
+local proxy <code>http://127.0.0.1:3128</code>; proxy servers already set in
+the environment are ignored. <code>NO_PROXY</code> is honored, so hosts
+listed there bypass the proxy. If nothing is listening on the local proxy
+address, synki prints a warning suggesting <code>synki proxy run</code>.</p>
+<p>To use your environment's own proxy settings instead, pass the global
+flag:</p>
+<pre><code>synki -use-env-proxy client login</code></pre>
+
+<h2 id="troubleshooting">7. Troubleshooting</h2>
+<ul>
+  <li><strong>“cannot be opened because it is from an unidentified
+      developer”</strong> — remove the quarantine attribute:
+      <code>xattr -dr com.apple.quarantine ~/bin/synki</code></li>
+  <li><strong><code>command not found: synki</code></strong> — add
+      <code>~/bin</code> to your <code>$PATH</code>
+      (<a href="#install">see install</a>).</li>
+  <li><strong>gh fails to connect</strong> — the local proxy is probably not
+      running; start it with <code>synki proxy run</code>, or pass
+      <code>-use-env-proxy</code> to use your environment's
+      <code>HTTPS_PROXY</code> instead.</li>
+  <li><strong>“decryption failed”</strong> on <code>client add-secret</code> —
+      wrong passphrase or an incompletely copied block. Paste the whole block
+      including the <code>BEGIN</code>/<code>END</code> lines; if the
+      passphrase is lost, run <code>synki host create-secret</code> on the
+      host again — it cannot be recovered.</li>
+  <li><strong>Token rejected on the client</strong> — org-owned fine-grained
+      tokens may still be waiting for admin approval, and the token only
+      covers the repositories selected when it was created.</li>
+  <li><strong>synki refuses to start</strong> — synki is macOS-only by
+      design.</li>
+</ul>
+
+</main>
+
+<footer>
+  synki — macOS-only · <a href="https://github.com/mrbuk/synki">Source on GitHub</a>
+</footer>
+
+</body>
+</html>

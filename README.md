@@ -1,33 +1,48 @@
 # synki
 
-Small macOS-only Go CLI that synchronizes GitHub access between two laptops:
+Small macOS-only CLI that synchronizes GitHub access between two laptops:
 
-- **Laptop 1 (Host)** — full network access; the user signs in through Entra ID,
-  so login must go through the browser.
-- **Laptop 2 (Client)** — restricted; it authenticates with a GitHub
-  fine-grained token that was created on the host.
+- **Laptop 1 (Host)** — full network access; it signs in to GitHub with the
+  typical browser login.
+- **Laptop 2 (Client)** — restricted; it uses token-based access with a
+  GitHub fine-grained token that was created on the host.
 
-Every mode first ensures the [gh CLI](https://cli.github.com/) is installed at
-`~/bin/gh` (downloaded from the latest official release for your CPU
-architecture).
+Every mode first ensures the [gh CLI](https://cli.github.com/) is available
+(an existing installation is reused; otherwise the latest release is
+installed to `~/bin/gh`).
 
-## Build
+![synki flow: host creates and encrypts the token, the encrypted block travels over any channel, the client decrypts it into the Keychain and logs gh in](docs/flow.svg)
+
+Full documentation: <https://mrbuk.github.io/synki/>
+
+## Install
+
+### Download the latest version
+
+Download the latest release binary and install it to `~/bin`:
 
 ```sh
-go build -o synki .
+mkdir -p ~/bin
+curl -fsSL -o ~/bin/synki https://github.com/mrbuk/synki/releases/latest/download/synki
+chmod +x ~/bin/synki
 ```
 
-## Usage
+### If macOS blocks execution
 
-### Any laptop — install gh only
+If macOS refuses to run synki ("cannot be opened because it is from an
+unidentified developer" or "Apple could not verify..."), remove the
+quarantine attribute:
 
 ```sh
-synki install
+xattr -dr com.apple.quarantine ~/bin/synki
 ```
 
-Downloads the latest gh CLI release zip and installs the binary to `~/bin/gh`.
-If `$HOME/bin` is not in your `$PATH`, the command prints instructions for
-adding it. For the current shell:
+This typically happens when the binary was downloaded with a browser rather
+than `curl`.
+
+### Add ~/bin to your PATH
+
+If `$HOME/bin` is not in your `$PATH`, add it for the current shell:
 
 ```sh
 export PATH="$HOME/bin:$PATH"
@@ -40,37 +55,106 @@ echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc
 source ~/.zshrc
 ```
 
+`synki install` prints these instructions too whenever `~/bin` is missing
+from your `$PATH`.
+
+### Build from source
+
+```sh
+go build -o synki .
+install -m 0755 synki ~/bin/synki
+```
+
+## Usage
+
+### Any laptop — install gh only
+
+```sh
+synki install
+```
+
+Installs gh only if it is not already present: an existing gh on `$PATH` or
+at `~/bin/gh` is reused. Otherwise the latest gh CLI release zip is
+downloaded and the binary installed to `~/bin/gh`.
+
 ### Laptop 1 — Host
 
 ```sh
-synki host
+synki host create-secret
 ```
 
-1. Runs `gh auth login --web` — the browser flow, which works with Entra ID
-   SSO.
+1. Runs `gh auth login --web` — the typical browser login.
 2. Opens `https://github.com/settings/personal-access-tokens/new` in the
    browser (GitHub does not offer an API to create personal access tokens):
    pick the resource owner (your org for org repos), select the repositories
    the client needs, and grant at least *Contents: Read and write*. Org-owned
    tokens may need admin approval before they work.
-3. You paste the generated token; synki validates it against the GitHub API
-   and displays it for transfer to the client laptop.
+3. You paste the generated token; synki validates it against the GitHub API.
+4. You choose a passphrase, and synki displays the token as a
+   passphrase-encrypted block ([age](https://age-encryption.org) ASCII
+   armor). Copy the whole block to the client laptop — because it is
+   encrypted, any channel is fine, including chat or email.
+
+> **Important:** remember the passphrase. It is not stored anywhere and is
+> required on the client laptop to decrypt the token. Transferring the
+> encrypted block is up to you — but never send the passphrase along the
+> same channel.
 
 ### Laptop 2 — Client
 
 ```sh
-synki client add-secret   # paste the token; stored in the macOS Keychain
+synki client add-secret   # paste the encrypted block + passphrase
 synki client login        # fetches the token from the Keychain and logs gh in
 ```
 
-- `add-secret` stores the token in the login Keychain using the `security`
-  command (service name `synki-github-token`, account = your macOS user). The
-  command is piped through `security -i` so the token never appears in the
-  process list.
+- `add-secret` asks for the encrypted block from the host and the passphrase,
+  decrypts the token, and stores it in the login Keychain using the
+  `security` command (service name `synki-github-token`, account = your macOS
+  user). The command is piped through `security -i` so the token never
+  appears in the process list.
 - `login` reads the token back with
   `security find-generic-password ... -w`, pipes it into
   `gh auth login --with-token`, runs `gh auth setup-git` so plain `git`
   uses gh as credential helper, and prints `gh auth status`.
+
+### NTLM proxy
+
+```sh
+synki proxy configure     # store proxy credentials in the Keychain
+synki proxy run           # run the local NTLM proxy on 127.0.0.1:3128
+```
+
+`configure` asks for the proxy username (defaults to `$USER`; use
+`DOMAIN\user` for domain accounts) and password. The password is stored in
+the login Keychain (service `synki-proxy`) with an **empty
+trusted-application list**, so reading it back always requires your macOS
+login password.
+
+`run` fetches the credentials from the Keychain (macOS prompts for your
+login password) and starts an
+[gontlm-proxy](https://github.com/bdwyertech/gontlm-proxy) NTLM forward
+proxy. Flags:
+
+| Flag        | Default            | Meaning                                   |
+| ----------- | ------------------ | ----------------------------------------- |
+| `--bind`    | `127.0.0.1:3128`   | Listen address (`host:port`)              |
+| `--proxy`   | system settings    | Upstream NTLM proxy URL                   |
+| `--verbose` | off                | Verbose logging                           |
+
+### gh and the proxy
+
+Every gh command that synki wraps (host login, client login/setup/status) is
+run with `HTTPS_PROXY`/`HTTP_PROXY` pointed at the local proxy
+`http://127.0.0.1:3128`; proxy servers already set in the environment are
+ignored. `NO_PROXY` is honored, so hosts listed there bypass the proxy.
+If nothing is listening on the local proxy address, synki prints a warning
+suggesting `synki proxy run`.
+
+To use your environment's own proxy settings instead, pass the global flag:
+
+```sh
+synki -use-env-proxy client login
+```
 
 ## Notes
 

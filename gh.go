@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -17,8 +20,56 @@ const ghReleasesLatest = "https://api.github.com/repos/cli/cli/releases/latest"
 
 var httpClient = &http.Client{Timeout: 5 * time.Minute}
 
-// ensureGH makes sure the gh CLI is installed at ~/bin/gh and returns its path.
+// useEnvProxy is set by the global -use-env-proxy flag: wrapped gh commands
+// then use the HTTPS_PROXY/HTTP_PROXY environment variables as-is instead of
+// the local synki proxy.
+var useEnvProxy bool
+
+var proxyWarnOnce sync.Once
+
+// ghEnv returns the environment for wrapped gh commands. By default gh is
+// pointed at the local synki proxy (http://127.0.0.1:3128); with
+// -use-env-proxy the environment is passed through unchanged.
+func ghEnv() []string {
+	env := os.Environ()
+	if useEnvProxy {
+		return env
+	}
+
+	// Replace any proxy servers in the environment with the local one, but
+	// keep NO_PROXY: hosts listed there bypass the proxy entirely.
+	kept := env[:0]
+	for _, kv := range env {
+		key, _, _ := strings.Cut(kv, "=")
+		switch strings.ToUpper(key) {
+		case "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY":
+			continue
+		}
+		kept = append(kept, kv)
+	}
+
+	proxyWarnOnce.Do(func() {
+		conn, err := net.DialTimeout("tcp", defaultProxyBind, time.Second)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Warning: no proxy listening on %s; gh will likely fail.\n", defaultProxyBind)
+			fmt.Fprintln(os.Stderr, "Start it with 'synki proxy run', or pass -use-env-proxy to use HTTPS_PROXY instead.")
+			return
+		}
+		conn.Close()
+	})
+
+	proxyURL := "http://" + defaultProxyBind
+	return append(kept, "HTTP_PROXY="+proxyURL, "HTTPS_PROXY="+proxyURL)
+}
+
+// ensureGH returns the path to an existing gh CLI (on $PATH or at ~/bin/gh)
+// and only downloads it to ~/bin/gh when none is installed yet.
 func ensureGH() (string, error) {
+	if existing, err := exec.LookPath("gh"); err == nil {
+		fmt.Printf("gh CLI already installed at %s\n", existing)
+		return existing, nil
+	}
+
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err

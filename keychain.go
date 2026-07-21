@@ -10,6 +10,10 @@ import (
 	"strings"
 )
 
+// stdin is shared by all prompts; separate bufio.Readers would lose input
+// that an earlier reader already buffered.
+var stdin = bufio.NewReader(os.Stdin)
+
 // keychainStore saves the secret in the login Keychain. The command is piped
 // into `security -i` so the token never appears in the process list.
 func keychainStore(service, secret string) error {
@@ -27,14 +31,47 @@ func keychainStore(service, secret string) error {
 	return nil
 }
 
-// keychainFetch reads the secret back from the login Keychain.
-func keychainFetch(service string) (string, error) {
-	u, err := user.Current()
-	if err != nil {
-		return "", err
+// keychainStoreProtected saves the secret like keychainStore, but with an
+// empty trusted-application list (-T ""). macOS then guards every read of the
+// secret with a prompt for the user's login password.
+func keychainStoreProtected(service, account, secret string) error {
+	// add-generic-password -U keeps the ACL of an existing item, so delete
+	// it first to guarantee the empty trusted-application list applies.
+	_ = exec.Command("security", "delete-generic-password", "-a", account, "-s", service).Run()
+
+	line := fmt.Sprintf("add-generic-password -a %q -s %q -T \"\" -w %q\n", account, service, secret)
+	cmd := exec.Command("security", "-i")
+	cmd.Stdin = strings.NewReader(line)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("security add-generic-password failed: %v: %s", err, bytes.TrimSpace(out))
+	}
+	return nil
+}
+
+// keychainFindAccount returns the account name stored on the Keychain item
+// for the given service. Reading attributes does not touch the secret, so it
+// triggers no access prompt.
+func keychainFindAccount(service string) (string, error) {
+	cmd := exec.Command("security", "find-generic-password", "-s", service)
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("security find-generic-password failed: %v: %s", err, bytes.TrimSpace(stderr.Bytes()))
 	}
 
-	cmd := exec.Command("security", "find-generic-password", "-a", u.Username, "-s", service, "-w")
+	for _, line := range strings.Split(stdout.String(), "\n") {
+		if value, ok := strings.CutPrefix(strings.TrimSpace(line), `"acct"<blob>=`); ok {
+			return strings.Trim(value, `"`), nil
+		}
+	}
+	return "", fmt.Errorf("keychain item %q has no account attribute", service)
+}
+
+// keychainFetch reads the secret for the given service and account back from
+// the login Keychain.
+func keychainFetch(service, account string) (string, error) {
+	cmd := exec.Command("security", "find-generic-password", "-a", account, "-s", service, "-w")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -47,6 +84,16 @@ func keychainFetch(service string) (string, error) {
 		return "", fmt.Errorf("keychain item %q is empty", service)
 	}
 	return token, nil
+}
+
+// readLine prompts and reads one plain (echoed) line from stdin.
+func readLine(prompt string) (string, error) {
+	fmt.Print(prompt)
+	line, err := stdin.ReadString('\n')
+	if err != nil && line == "" {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
 }
 
 // readSecret reads a line from stdin with terminal echo disabled (via stty),
@@ -66,7 +113,7 @@ func readSecret(prompt string) (string, error) {
 		}()
 	}
 
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	line, err := stdin.ReadString('\n')
 	if err != nil && line == "" {
 		return "", err
 	}
