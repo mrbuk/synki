@@ -87,8 +87,13 @@ synki host create-secret
 2. Opens `https://github.com/settings/personal-access-tokens/new` in the
    browser (GitHub does not offer an API to create personal access tokens):
    pick the resource owner (your org for org repos), select the repositories
-   the client needs, and grant at least *Contents: Read and write*. Org-owned
-   tokens may need admin approval before they work.
+   the client needs, and grant the *Contents* permission — *Read-only* is
+   enough to clone and pull, *Read and write* if the client should push.
+   Org-owned tokens may need admin approval before they work.
+
+   ![GitHub fine-grained token form: Repository access selection and the
+   Permissions panel with Contents and the required Metadata
+   permission](docs/github-token-settings.png)
 3. You paste the generated token; synki validates it against the GitHub API.
 4. You choose a passphrase, and synki displays the token as a
    passphrase-encrypted block ([age](https://age-encryption.org) ASCII

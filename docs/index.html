@@ -92,6 +92,14 @@
   th, td { border: 1px solid var(--border); padding: .45rem .7rem; text-align: left; }
   th { background: var(--code-bg); }
   ol li, ul li { margin: .3rem 0; }
+  figure { margin: 1.4rem 0; }
+  figure img {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  figcaption { color: var(--muted); font-size: .875rem; margin-top: .4rem; }
   footer {
     margin-top: 3.5rem;
     padding: 1.5rem;
@@ -174,7 +182,9 @@ uses token-based access instead (<a href="#client">next section</a>).</p>
       <ul>
         <li>pick the <strong>resource owner</strong> (your org for org repos),</li>
         <li>select the <strong>repositories</strong> the client needs,</li>
-        <li>grant at least <strong>Contents: Read and write</strong>.</li>
+        <li>grant the <strong>Contents</strong> permission — <em>Read-only</em>
+            to clone and pull, <em>Read and write</em> if the client should
+            push (see the screenshot below).</li>
       </ul>
   </li>
   <li>Paste the generated token back into synki; it is validated against the
@@ -185,6 +195,17 @@ uses token-based access instead (<a href="#client">next section</a>).</p>
       whole block to the client laptop — because it is encrypted, any channel
       is fine, including chat or email.</li>
 </ol>
+<figure>
+  <img src="github-token-settings.png"
+       alt="GitHub fine-grained token form: Repository access with the All repositories option selected, and the Permissions panel showing Contents and the required Metadata permission, both set to Read-only">
+  <figcaption>Token settings on GitHub: under <strong>Repository
+  access</strong>, prefer <em>Only select repositories</em> and pick the ones
+  the client needs (<em>All repositories</em>, as shown, also works but grants
+  more than necessary). Under <strong>Permissions</strong>, add
+  <em>Contents</em> — <em>Read-only</em> is enough to clone and pull; choose
+  <em>Read and write</em> if the client should push. <em>Metadata</em> is
+  added automatically as a required permission.</figcaption>
+</figure>
 <div class="callout info">
   <p>Org-owned fine-grained tokens may need approval by an org admin before
   they work. GitHub offers no API to create personal access tokens, which is
