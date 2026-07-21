@@ -27,7 +27,8 @@ var useEnvProxy bool
 
 var proxyWarnOnce sync.Once
 
-// ghEnv returns the environment for wrapped gh commands. By default gh is
+// ghEnv returns the environment for the gh commands wrapped by the client
+// commands (the host runs gh with the environment as-is). By default gh is
 // pointed at the local synki proxy (http://127.0.0.1:3128); with
 // --use-env-proxy the environment is passed through unchanged.
 func ghEnv() []string {
