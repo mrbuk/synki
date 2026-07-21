@@ -239,12 +239,15 @@ forward proxy.</p>
 </table>
 
 <h2 id="gh-proxy">6. How wrapped gh uses the proxy</h2>
-<p>Every gh command that synki wraps (host login, client login/setup/status)
-is run with <code>HTTPS_PROXY</code>/<code>HTTP_PROXY</code> pointed at the
-local proxy <code>http://127.0.0.1:3128</code>; proxy servers already set in
-the environment are ignored. <code>NO_PROXY</code> is honored, so hosts
-listed there bypass the proxy. If nothing is listening on the local proxy
-address, synki prints a warning suggesting <code>synki proxy run</code>.</p>
+<p>The gh commands wrapped by the <code>client</code> commands
+(login/setup/status) are run with
+<code>HTTPS_PROXY</code>/<code>HTTP_PROXY</code> pointed at the local proxy
+<code>http://127.0.0.1:3128</code>; proxy servers already set in the
+environment are ignored. <code>NO_PROXY</code> is honored, so hosts listed
+there bypass the proxy. If nothing is listening on the local proxy address,
+synki prints a warning suggesting <code>synki proxy run</code>. The
+<code>host</code> commands run gh with the environment as-is — the host
+laptop has full network access and needs no proxy redirection.</p>
 <p>To use your environment's own proxy settings instead, pass the
 <code>--use-env-proxy</code> flag (available on the <code>client</code>
 commands):</p>

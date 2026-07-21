@@ -24,8 +24,9 @@ func runHostCreateSecret() error {
 	}
 
 	fmt.Println("\n== Step 1: GitHub login (browser) ==")
+	// The host has full network access; unlike the client commands, gh runs
+	// with the environment as-is, no proxy redirection.
 	login := exec.Command(gh, "auth", "login", "--hostname", githubHost, "--git-protocol", "https", "--web")
-	login.Env = ghEnv()
 	login.Stdin = os.Stdin
 	login.Stdout = os.Stdout
 	login.Stderr = os.Stderr

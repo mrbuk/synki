@@ -143,12 +143,14 @@ proxy. Flags:
 
 ### gh and the proxy
 
-Every gh command that synki wraps (host login, client login/setup/status) is
+The gh commands wrapped by the `client` commands (login/setup/status) are
 run with `HTTPS_PROXY`/`HTTP_PROXY` pointed at the local proxy
 `http://127.0.0.1:3128`; proxy servers already set in the environment are
 ignored. `NO_PROXY` is honored, so hosts listed there bypass the proxy.
 If nothing is listening on the local proxy address, synki prints a warning
-suggesting `synki proxy run`.
+suggesting `synki proxy run`. The `host` commands run gh with the
+environment as-is — the host laptop has full network access and needs no
+proxy redirection.
 
 To use your environment's own proxy settings instead, pass the
 `--use-env-proxy` flag (available on the `client` commands):
