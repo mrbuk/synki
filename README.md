@@ -26,7 +26,19 @@ synki install
 ```
 
 Downloads the latest gh CLI release zip and installs the binary to `~/bin/gh`.
-Add `~/bin` to your `PATH` if it isn't already.
+If `$HOME/bin` is not in your `$PATH`, the command prints instructions for
+adding it. For the current shell:
+
+```sh
+export PATH="$HOME/bin:$PATH"
+```
+
+To make it permanent, add that line to your shell profile, e.g. for zsh:
+
+```sh
+echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+```
 
 ### Laptop 1 — Host
 

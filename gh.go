@@ -28,6 +28,7 @@ func ensureGH() (string, error) {
 
 	if info, err := os.Stat(ghPath); err == nil && info.Mode().Perm()&0o100 != 0 {
 		fmt.Printf("gh CLI already installed at %s\n", ghPath)
+		warnIfNotOnPath(binDir)
 		return ghPath, nil
 	}
 
@@ -52,10 +53,29 @@ func ensureGH() (string, error) {
 	}
 
 	fmt.Printf("Installed gh CLI to %s\n", ghPath)
-	if !strings.Contains(os.Getenv("PATH"), binDir) {
-		fmt.Printf("Note: add %s to your PATH, e.g.:  export PATH=\"$HOME/bin:$PATH\"\n", binDir)
-	}
+	warnIfNotOnPath(binDir)
 	return ghPath, nil
+}
+
+// warnIfNotOnPath prints instructions for adding ~/bin to $PATH when it is
+// missing from the current environment.
+func warnIfNotOnPath(binDir string) {
+	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
+		if dir == binDir {
+			return
+		}
+	}
+	fmt.Printf(`
+Note: %s is not in your $PATH. Add it for the current shell with:
+
+  export PATH="$HOME/bin:$PATH"
+
+To make it permanent, add that line to your shell profile, e.g. for zsh:
+
+  echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc
+  source ~/.zshrc
+
+`, binDir)
 }
 
 type ghAsset struct {
