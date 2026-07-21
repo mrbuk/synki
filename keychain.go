@@ -49,15 +49,6 @@ func keychainFetch(service string) (string, error) {
 	return token, nil
 }
 
-// bufReadLine reads one plain (echoed) line from stdin.
-func bufReadLine() (string, error) {
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil && line == "" {
-		return "", err
-	}
-	return strings.TrimSpace(line), nil
-}
-
 // readSecret reads a line from stdin with terminal echo disabled (via stty),
 // so the token is not shown on screen.
 func readSecret(prompt string) (string, error) {

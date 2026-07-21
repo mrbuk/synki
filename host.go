@@ -9,17 +9,14 @@ import (
 	"strings"
 )
 
-// Neither classic nor fine-grained tokens can be created via the GitHub API,
-// so the host flow opens the matching creation page in the browser.
-const (
-	newClassicTokenURL     = "https://github.com/settings/tokens/new?description=synki-client&scopes=repo,read:org,workflow"
-	newFineGrainedTokenURL = "https://github.com/settings/personal-access-tokens/new?name=synki-client"
-)
+// Fine-grained tokens cannot be created via the GitHub API, so the host flow
+// opens the creation page in the browser.
+const newFineGrainedTokenURL = "https://github.com/settings/personal-access-tokens/new?name=synki-client"
 
 // runHost logs the host laptop in via the browser flow (which handles Entra ID
-// SSO), then walks the user through creating a token (classic or fine-grained)
-// and displays it after validating it against the GitHub API.
-func runHost(tokenType string) error {
+// SSO), then walks the user through creating a fine-grained token and displays
+// it after validating it against the GitHub API.
+func runHost() error {
 	gh, err := ensureGH()
 	if err != nil {
 		return err
@@ -34,35 +31,18 @@ func runHost(tokenType string) error {
 		return fmt.Errorf("gh auth login failed: %w", err)
 	}
 
-	if tokenType == "" {
-		tokenType, err = chooseTokenType()
-		if err != nil {
-			return err
-		}
-	}
-
-	fmt.Printf("\n== Step 2: Create a %s token for the client laptop ==\n", tokenType)
+	fmt.Println("\n== Step 2: Create a fine-grained token for the client laptop ==")
 	fmt.Println("GitHub does not allow creating tokens via the API, so a browser")
 	fmt.Println("window will open with the token form pre-filled.")
-	tokenURL := newClassicTokenURL
-	if tokenType == "fine-grained" {
-		tokenURL = newFineGrainedTokenURL
-		fmt.Println("  1. Pick the resource owner (your org for org repos) and the")
-		fmt.Println("     repositories the client needs.")
-		fmt.Println("  2. Grant at least 'Contents: Read and write' repository access")
-		fmt.Println("     (add 'Metadata: Read' is selected automatically).")
-		fmt.Println("  3. Click 'Generate token'. Org-owned tokens may need approval")
-		fmt.Println("     by an org admin before they work.")
-		fmt.Println("  4. Copy the token and paste it below.")
-	} else {
-		fmt.Println("  1. Review the scopes (repo, read:org, workflow) and expiration.")
-		fmt.Println("  2. Click 'Generate token'.")
-		fmt.Println("  3. If your org enforces SSO, click 'Configure SSO' next to the")
-		fmt.Println("     new token and authorize it for your organization.")
-		fmt.Println("  4. Copy the token and paste it below.")
-	}
-	if err := exec.Command("open", tokenURL).Run(); err != nil {
-		fmt.Printf("Could not open a browser; visit manually:\n  %s\n", tokenURL)
+	fmt.Println("  1. Pick the resource owner (your org for org repos) and the")
+	fmt.Println("     repositories the client needs.")
+	fmt.Println("  2. Grant at least 'Contents: Read and write' repository access")
+	fmt.Println("     ('Metadata: Read' is selected automatically).")
+	fmt.Println("  3. Click 'Generate token'. Org-owned tokens may need approval")
+	fmt.Println("     by an org admin before they work.")
+	fmt.Println("  4. Copy the token and paste it below.")
+	if err := exec.Command("open", newFineGrainedTokenURL).Run(); err != nil {
+		fmt.Printf("Could not open a browser; visit manually:\n  %s\n", newFineGrainedTokenURL)
 	}
 
 	token, err := readSecret("\nPaste the generated token: ")
@@ -88,24 +68,15 @@ func runHost(tokenType string) error {
 	return nil
 }
 
-func chooseTokenType() (string, error) {
-	fmt.Print("\nToken type? [1] classic (default)  [2] fine-grained: ")
-	line, err := bufReadLine()
-	if err != nil {
-		return "", err
-	}
-	switch strings.TrimSpace(line) {
-	case "", "1", "classic":
-		return "classic", nil
-	case "2", "fine-grained", "finegrained":
-		return "fine-grained", nil
-	}
-	return "", fmt.Errorf("unknown token type %q", strings.TrimSpace(line))
-}
-
 // validateToken checks the token against the GitHub API and returns the login
 // it belongs to.
 func validateToken(token string) (string, error) {
+	// Fine-grained tokens carry the github_pat_ prefix; anything else is
+	// likely a classic or OAuth token pasted by mistake.
+	if !strings.HasPrefix(token, "github_pat_") {
+		fmt.Println("Warning: token does not look like a fine-grained token (expected github_pat_ prefix)")
+	}
+
 	req, err := http.NewRequest(http.MethodGet, "https://api.github.com/user", nil)
 	if err != nil {
 		return "", err
@@ -127,14 +98,6 @@ func validateToken(token string) (string, error) {
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&user); err != nil {
 		return "", err
-	}
-
-	// Classic tokens report their scopes in this header; fine-grained tokens
-	// (github_pat_*) have per-repository permissions instead and omit it.
-	if strings.HasPrefix(token, "ghp_") {
-		if scopes := resp.Header.Get("X-Oauth-Scopes"); scopes != "" && !strings.Contains(scopes, "repo") {
-			fmt.Printf("Warning: token is missing the 'repo' scope (has: %s)\n", scopes)
-		}
 	}
 	return user.Login, nil
 }
