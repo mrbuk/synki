@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
@@ -62,10 +63,32 @@ func keychainFindAccount(service string) (string, error) {
 
 	for _, line := range strings.Split(stdout.String(), "\n") {
 		if value, ok := strings.CutPrefix(strings.TrimSpace(line), `"acct"<blob>=`); ok {
-			return strings.Trim(value, `"`), nil
+			return decodeKeychainBlob(value)
 		}
 	}
 	return "", fmt.Errorf("keychain item %q has no account attribute", service)
+}
+
+// decodeKeychainBlob decodes the value of a security "<blob>" attribute.
+// security renders values that contain non-printable or special characters
+// (e.g. the backslash in DOMAIN\user) as a hex form followed by an escaped
+// quoted form:
+//
+//	0x444F4D5C75736572  "DOM\134user"
+//
+// The hex form is the exact bytes, so prefer it; otherwise the value is a
+// plain quoted ASCII string.
+func decodeKeychainBlob(value string) (string, error) {
+	value = strings.TrimSpace(value)
+	if hexPart, ok := strings.CutPrefix(value, "0x"); ok {
+		hexPart, _, _ = strings.Cut(hexPart, " ") // drop the trailing quoted form
+		raw, err := hex.DecodeString(hexPart)
+		if err != nil {
+			return "", fmt.Errorf("decoding keychain account attribute: %w", err)
+		}
+		return string(raw), nil
+	}
+	return strings.Trim(value, `"`), nil
 }
 
 // keychainFetch reads the secret for the given service and account back from
