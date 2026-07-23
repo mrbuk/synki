@@ -24,7 +24,7 @@ const (
 
 // version is the synki release version, overridable at build time via
 // -ldflags "-X main.version=...".
-var version = "0.2"
+var version = "0.3"
 
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
