@@ -127,8 +127,8 @@
     <li><a href="#install">Install synki</a></li>
     <li><a href="#gh">Install the gh CLI</a></li>
     <li><a href="#host">Host laptop: log in &amp; create the token</a></li>
-    <li><a href="#client">Client laptop: store the token &amp; log in</a></li>
-    <li><a href="#proxy">NTLM proxy</a></li>
+    <li><a href="#proxy">Client laptop, step 1: the NTLM proxy</a></li>
+    <li><a href="#client">Client laptop, step 2: store the token &amp; log in</a></li>
     <li><a href="#gh-proxy">How wrapped gh uses the proxy</a></li>
     <li><a href="#troubleshooting">Troubleshooting</a></li>
   </ol>
@@ -139,10 +139,21 @@
 <h2 id="install">1. Install synki</h2>
 
 <h3>Download the latest version</h3>
-<p>Download the latest release binary and install it to <code>~/bin</code>:</p>
+<p>Download the latest release binary and install it to <code>~/bin</code>.</p>
+<p><strong>A — If no proxy is required</strong>, download with
+<code>curl</code>:</p>
 <pre><code>mkdir -p ~/bin
 curl -fsSL -o ~/bin/synki https://github.com/mrbuk/synki/releases/latest/download/synki
 chmod +x ~/bin/synki</code></pre>
+<p><strong>B — If a proxy is required and not available in the
+terminal</strong> (e.g. on the client laptop), download <code>synki</code>
+from the
+<a href="https://github.com/mrbuk/synki/releases/latest">releases page</a>
+with the browser and move it into place manually:</p>
+<pre><code>mkdir -p ~/bin
+mv ~/Downloads/synki ~/bin/synki
+chmod +x ~/bin/synki</code></pre>
+<p>Browser downloads are quarantined by macOS — see the next section.</p>
 
 <h3>If macOS blocks execution</h3>
 <div class="callout warn">
@@ -168,11 +179,15 @@ source ~/.zshrc</code></pre>
 <a href="https://cli.github.com/">gh CLI</a> release is downloaded and the
 binary installed to <code>~/bin/gh</code>. Every other synki command runs this
 step automatically first.</p>
+<p>The download goes through the local synki proxy whenever one is running,
+falling back to the environment's proxy settings otherwise. On the client
+laptop, start the proxy first (<a href="#proxy">section 4</a>) — without it
+the download cannot reach GitHub.</p>
 
 <h2 id="host">3. Host laptop: log in &amp; create the token</h2>
 <p>The host laptop has full network access and signs in to GitHub with the
 typical browser login. The client laptop never logs in interactively — it
-uses token-based access instead (<a href="#client">next section</a>).</p>
+uses token-based access instead (<a href="#client">section 5</a>).</p>
 <pre><code>synki host create-secret</code></pre>
 <ol>
   <li>Runs <code>gh auth login --web</code> — the typical browser login.</li>
@@ -219,7 +234,37 @@ uses token-based access instead (<a href="#client">next section</a>).</p>
   the same channel.</p>
 </div>
 
-<h2 id="client">4. Client laptop: store the token &amp; log in</h2>
+<h2 id="proxy">4. Client laptop, step 1: the NTLM proxy</h2>
+<div class="callout warn">
+  <p><strong>Run this first on the client laptop.</strong> The restricted
+  client can only reach GitHub through the local proxy — even the gh download
+  in <code>synki install</code> needs it.</p>
+</div>
+<pre><code>synki proxy configure     # store proxy credentials in the Keychain
+synki proxy run           # run the local NTLM proxy on 127.0.0.1:3128</code></pre>
+<p><code>configure</code> asks for the proxy username (defaults to
+<code>$USER</code>) and password. The password is stored in the login
+Keychain (service <code>synki-proxy</code>) with an <strong>empty
+trusted-application list</strong>, so reading it back always requires your
+macOS login password.</p>
+<p><code>run</code> fetches the credentials from the Keychain (macOS prompts
+for your login password) and starts a
+<a href="https://github.com/bdwyertech/gontlm-proxy">gontlm-proxy</a> NTLM
+forward proxy.</p>
+<table>
+  <tr><th>Flag</th><th>Default</th><th>Meaning</th></tr>
+  <tr><td><code>--bind</code></td><td><code>127.0.0.1:3128</code></td>
+      <td>Listen address (<code>host:port</code>)</td></tr>
+  <tr><td><code>--proxy</code></td><td>system settings</td>
+      <td>Upstream NTLM proxy URL</td></tr>
+  <tr><td><code>--verbose</code></td><td>off</td>
+      <td>Verbose logging</td></tr>
+</table>
+
+<h2 id="client">5. Client laptop, step 2: store the token &amp; log in</h2>
+<p>With the proxy running (keep <code>synki proxy run</code> open in a
+separate terminal), install gh if you haven't yet (<code>synki install</code>)
+and add the token:</p>
 <pre><code>synki client add-secret   # paste the encrypted block + passphrase
 synki client login        # fetches the token from the Keychain and logs gh in</code></pre>
 <ul>
@@ -236,33 +281,6 @@ synki client login        # fetches the token from the Keychain and logs gh in</
       credential helper, and prints <code>gh auth status</code>.</li>
 </ul>
 
-<h2 id="proxy">5. NTLM proxy</h2>
-<pre><code>synki proxy configure     # store proxy credentials in the Keychain
-synki proxy run           # run the local NTLM proxy on 127.0.0.1:3128</code></pre>
-<p><code>configure</code> asks for the proxy username and password. The
-username defaults to <code>$USER</code>; for domain accounts enter it as
-<code>DOMAIN\user</code>:</p>
-<pre><code>$ synki proxy configure
-Proxy username (e.g. DOMAIN\user) [markus]: CORP\markus
-Proxy password:</code></pre>
-<p>The password is stored in the login Keychain (service
-<code>synki-proxy</code>) with an <strong>empty trusted-application
-list</strong>, so reading it back always requires your macOS login
-password.</p>
-<p><code>run</code> fetches the credentials from the Keychain (macOS prompts
-for your login password) and starts a
-<a href="https://github.com/bdwyertech/gontlm-proxy">gontlm-proxy</a> NTLM
-forward proxy.</p>
-<table>
-  <tr><th>Flag</th><th>Default</th><th>Meaning</th></tr>
-  <tr><td><code>--bind</code></td><td><code>127.0.0.1:3128</code></td>
-      <td>Listen address (<code>host:port</code>)</td></tr>
-  <tr><td><code>--proxy</code></td><td>system settings</td>
-      <td>Upstream NTLM proxy URL</td></tr>
-  <tr><td><code>--verbose</code></td><td>off</td>
-      <td>Verbose logging</td></tr>
-</table>
-
 <h2 id="gh-proxy">6. How wrapped gh uses the proxy</h2>
 <p>The gh commands wrapped by the <code>client</code> commands
 (login/setup/status) are run with
@@ -270,9 +288,14 @@ forward proxy.</p>
 <code>http://127.0.0.1:3128</code>; proxy servers already set in the
 environment are ignored. <code>NO_PROXY</code> is honored, so hosts listed
 there bypass the proxy. If nothing is listening on the local proxy address,
-synki prints a warning suggesting <code>synki proxy run</code>. The
-<code>host</code> commands run gh with the environment as-is — the host
-laptop has full network access and needs no proxy redirection.</p>
+synki only prints a warning and uses the environment's proxy settings as-is —
+nothing fails just because the proxy is not running, so machines with direct
+network access work without one. The <code>host</code> commands run gh with
+the environment as-is — the host laptop has full network access and needs no
+proxy redirection.</p>
+<p>synki's own downloads and API calls (the gh download in
+<code>synki install</code>, token validation) also use the local proxy
+whenever it is running.</p>
 <p>To use your environment's own proxy settings instead, pass the
 <code>--use-env-proxy</code> flag (available on the <code>client</code>
 commands):</p>
