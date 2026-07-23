@@ -23,7 +23,7 @@ func runProxyConfigure() error {
 		return err
 	}
 
-	username, err := readLine(fmt.Sprintf("Proxy username [%s]: ", u.Username))
+	username, err := readLine(fmt.Sprintf(`Proxy username (e.g. DOMAIN\user) [%s]: `, u.Username))
 	if err != nil {
 		return err
 	}

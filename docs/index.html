@@ -239,9 +239,13 @@ synki client login        # fetches the token from the Keychain and logs gh in</
 <h2 id="proxy">5. NTLM proxy</h2>
 <pre><code>synki proxy configure     # store proxy credentials in the Keychain
 synki proxy run           # run the local NTLM proxy on 127.0.0.1:3128</code></pre>
-<p><code>configure</code> asks for the proxy username (defaults to
-<code>$USER</code>; use <code>DOMAIN\user</code> for domain accounts) and
-password. The password is stored in the login Keychain (service
+<p><code>configure</code> asks for the proxy username and password. The
+username defaults to <code>$USER</code>; for domain accounts enter it as
+<code>DOMAIN\user</code>:</p>
+<pre><code>$ synki proxy configure
+Proxy username (e.g. DOMAIN\user) [markus]: CORP\markus
+Proxy password:</code></pre>
+<p>The password is stored in the login Keychain (service
 <code>synki-proxy</code>) with an <strong>empty trusted-application
 list</strong>, so reading it back always requires your macOS login
 password.</p>

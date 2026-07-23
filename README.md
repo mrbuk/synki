@@ -129,11 +129,18 @@ synki proxy configure     # store proxy credentials in the Keychain
 synki proxy run           # run the local NTLM proxy on 127.0.0.1:3128
 ```
 
-`configure` asks for the proxy username (defaults to `$USER`; use
-`DOMAIN\user` for domain accounts) and password. The password is stored in
-the login Keychain (service `synki-proxy`) with an **empty
-trusted-application list**, so reading it back always requires your macOS
-login password.
+`configure` asks for the proxy username and password. The username defaults
+to `$USER`; for domain accounts enter it as `DOMAIN\user`:
+
+```console
+$ synki proxy configure
+Proxy username (e.g. DOMAIN\user) [markus]: CORP\markus
+Proxy password:
+```
+
+The password is stored in the login Keychain (service `synki-proxy`) with an
+**empty trusted-application list**, so reading it back always requires your
+macOS login password.
 
 `run` fetches the credentials from the Keychain (macOS prompts for your
 login password) and starts an
