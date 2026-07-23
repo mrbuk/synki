@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +19,39 @@ import (
 
 const ghReleasesLatest = "https://api.github.com/repos/cli/cli/releases/latest"
 
-var httpClient = &http.Client{Timeout: 5 * time.Minute}
+// httpClient is used for synki's own requests (gh download, token
+// validation). It routes through the local synki proxy whenever one is
+// running, so `synki install` works on the restricted client laptop; without
+// a local proxy it falls back to the environment's proxy settings.
+var httpClient = &http.Client{
+	Timeout:   5 * time.Minute,
+	Transport: &http.Transport{Proxy: preferLocalProxy},
+}
+
+func preferLocalProxy(req *http.Request) (*url.URL, error) {
+	if localProxyRunning() {
+		return url.Parse("http://" + defaultProxyBind)
+	}
+	return http.ProxyFromEnvironment(req)
+}
+
+var (
+	localProxyOnce sync.Once
+	localProxyUp   bool
+)
+
+// localProxyRunning reports whether the local synki proxy is listening. It is
+// a variable so tests can stub it.
+var localProxyRunning = func() bool {
+	localProxyOnce.Do(func() {
+		conn, err := net.DialTimeout("tcp", defaultProxyBind, time.Second)
+		if err == nil {
+			conn.Close()
+			localProxyUp = true
+		}
+	})
+	return localProxyUp
+}
 
 // useEnvProxy is set by the client commands' --use-env-proxy flag: wrapped gh
 // commands then use the HTTPS_PROXY/HTTP_PROXY environment variables as-is
@@ -28,12 +61,23 @@ var useEnvProxy bool
 var proxyWarnOnce sync.Once
 
 // ghEnv returns the environment for the gh commands wrapped by the client
-// commands (the host runs gh with the environment as-is). By default gh is
-// pointed at the local synki proxy (http://127.0.0.1:3128); with
-// --use-env-proxy the environment is passed through unchanged.
+// commands (the host runs gh with the environment as-is). When the local
+// synki proxy is running, gh is pointed at it (http://127.0.0.1:3128) and
+// proxy servers from the environment are replaced; NO_PROXY is kept. When it
+// is not running — machines with direct network access work without one —
+// synki only prints a warning and leaves the environment untouched.
+// --use-env-proxy skips the local proxy even when it is running.
 func ghEnv() []string {
 	env := os.Environ()
 	if useEnvProxy {
+		return env
+	}
+
+	if !localProxyRunning() {
+		proxyWarnOnce.Do(func() {
+			fmt.Fprintf(os.Stderr, "Warning: no local proxy listening on %s; using the environment's proxy settings as-is.\n", defaultProxyBind)
+			fmt.Fprintln(os.Stderr, "If GitHub is unreachable, start the proxy with 'synki proxy run'.")
+		})
 		return env
 	}
 
@@ -48,16 +92,6 @@ func ghEnv() []string {
 		}
 		kept = append(kept, kv)
 	}
-
-	proxyWarnOnce.Do(func() {
-		conn, err := net.DialTimeout("tcp", defaultProxyBind, time.Second)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Warning: no proxy listening on %s; gh will likely fail.\n", defaultProxyBind)
-			fmt.Fprintln(os.Stderr, "Start it with 'synki proxy run', or pass --use-env-proxy to use HTTPS_PROXY instead.")
-			return
-		}
-		conn.Close()
-	})
 
 	proxyURL := "http://" + defaultProxyBind
 	return append(kept, "HTTP_PROXY="+proxyURL, "HTTPS_PROXY="+proxyURL)

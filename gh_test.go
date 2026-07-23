@@ -6,11 +6,21 @@ import (
 	"testing"
 )
 
+// stubLocalProxy makes ghEnv see the local proxy as running or not, and
+// restores the real check after the test.
+func stubLocalProxy(t *testing.T, running bool) {
+	t.Helper()
+	orig := localProxyRunning
+	localProxyRunning = func() bool { return running }
+	t.Cleanup(func() { localProxyRunning = orig })
+}
+
 func TestGHEnvDefaultUsesLocalProxy(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://corp-proxy:8080")
 	t.Setenv("http_proxy", "http://corp-proxy:8080")
 	t.Setenv("NO_PROXY", "internal.example.com")
 	useEnvProxy = false
+	stubLocalProxy(t, true)
 
 	env := ghEnv()
 
@@ -33,11 +43,27 @@ func TestGHEnvPassthrough(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://corp-proxy:8080")
 	useEnvProxy = true
 	defer func() { useEnvProxy = false }()
+	stubLocalProxy(t, true)
 
 	env := ghEnv()
 
 	if !slices.Contains(env, "HTTPS_PROXY=http://corp-proxy:8080") {
 		t.Errorf("ghEnv() with --use-env-proxy did not keep HTTPS_PROXY: %v", proxyVars(env))
+	}
+}
+
+func TestGHEnvNoLocalProxyKeepsEnvironment(t *testing.T) {
+	t.Setenv("HTTPS_PROXY", "http://corp-proxy:8080")
+	useEnvProxy = false
+	stubLocalProxy(t, false)
+
+	env := ghEnv()
+
+	if !slices.Contains(env, "HTTPS_PROXY=http://corp-proxy:8080") {
+		t.Errorf("ghEnv() without a local proxy did not keep the environment: %v", proxyVars(env))
+	}
+	if slices.Contains(env, "HTTPS_PROXY=http://"+defaultProxyBind) {
+		t.Error("ghEnv() injected the dead local proxy although it is not running")
 	}
 }
 
